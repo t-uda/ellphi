@@ -108,3 +108,38 @@ jobs:
         name: wheel-windows-py${{ matrix.python-version }}
         path: dist/*.whl
         retention-days: 30
+
+  release-copy:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@v6
+      with:
+        enable-cache: true
+        python-version: ${{ matrix.python-version }}
+
+    - name: Build wheel
+      run: uv build --wheel
+
+    # bash stops at the first failing command; pwsh reports only the last one.
+    - name: Check that the wheel provides the C++ backend
+      shell: bash
+      run: |
+        uv venv test-env
+        source test-env/Scripts/activate
+        uv pip install dist/*.whl
+        python -c "from ellphi.solver import has_cpp_backend; assert has_cpp_backend(), 'C++ backend not available'"
+        python -c "from ellphi._tangency_cpp import has_pdist_tangency_grad; assert has_pdist_tangency_grad(), 'C++ gradient not available'"
+        python -c "from ellphi._tangency_cpp import _library_path; assert b'MSVCP140' not in _library_path().read_bytes().upper(), 'DLL needs the Visual C++ Redistributable'"
+
+    - name: Upload wheel
+      uses: actions/upload-artifact@v4
+      with:
+        name: scratch-dist-windows-py${{ matrix.python-version }}
+        path: dist/*.whl
