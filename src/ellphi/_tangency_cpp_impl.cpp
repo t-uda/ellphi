@@ -28,16 +28,17 @@
 #endif
 
 #if defined(_WIN32) || defined(__CYGWIN__)
-#define ELLPHI_EXPORT __declspec(dllexport)
+// MSVC ignores __declspec placed before the linkage specification (C4518).
+#define ELLPHI_EXPORT extern "C" __declspec(dllexport)
 #else
-#define ELLPHI_EXPORT
+#define ELLPHI_EXPORT extern "C"
 #endif
 
-ELLPHI_EXPORT extern "C" const char* tangency_backend_version() {
+ELLPHI_EXPORT const char* tangency_backend_version() {
     return TANGENCY_VERSION;
 }
 
-ELLPHI_EXPORT extern "C" const char* tangency_linalg_kind() {
+ELLPHI_EXPORT const char* tangency_linalg_kind() {
     return TANGENCY_LINALG_KIND;
 }
 
@@ -1291,7 +1292,7 @@ void copy_error(char* buffer, std::size_t size, const std::string& message) {
 
 }  // namespace
 
-ELLPHI_EXPORT extern "C" int tangency_solve(
+ELLPHI_EXPORT int tangency_solve(
     const double* pcoef,
     const double* qcoef,
     std::size_t coef_length,
@@ -1349,7 +1350,7 @@ ELLPHI_EXPORT extern "C" int tangency_solve(
     }
 }
 
-ELLPHI_EXPORT extern "C" int pdist_tangency(
+ELLPHI_EXPORT int pdist_tangency(
     const double* coef,
     std::size_t m,
     std::size_t coef_length,
@@ -1404,7 +1405,7 @@ ELLPHI_EXPORT extern "C" int pdist_tangency(
     }
 }
 
-ELLPHI_EXPORT extern "C" int pdist_tangency_grad(
+ELLPHI_EXPORT int pdist_tangency_grad(
     const double* coef,
     std::size_t m,
     std::size_t coef_length,

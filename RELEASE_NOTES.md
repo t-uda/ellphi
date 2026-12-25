@@ -8,6 +8,10 @@
   speedups for gradient-based workflows. The pure-Python implementation
   remains as the fallback and the public API is unchanged. Thanks to
   koki3070 and collaborators (TDA-ML) for the prototype and benchmarks.
+- On Windows, `backend="auto"` now uses the C++ backend. In 0.1.2 the DLL in
+  the Windows wheels exported no functions, so every computation ran in the
+  Python implementation. Results can differ from 0.1.2 on Windows by rounding
+  errors. (#145)
 
 ## 0.1.2 - 2026-03-25
 
