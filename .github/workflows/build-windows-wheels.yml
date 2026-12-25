@@ -50,15 +50,26 @@ jobs:
         $entries | ForEach-Object { Write-Host "Found: $($_.FullName)" }
         $zip.Dispose()
 
+    # bash stops at the first failing command; pwsh reports only the last one.
     - name: Smoke test — install and import
-      shell: pwsh
+      shell: bash
       run: |
         python -m venv test-env
-        test-env\Scripts\Activate.ps1
-        pip install (Get-ChildItem dist\*.whl).FullName
+        source test-env/Scripts/activate
+        pip install dist/*.whl
         python -c "import ellphi; print('version:', ellphi.__version__)"
-        python -c "from ellphi.solver import has_cpp_backend; assert has_cpp_backend(), 'C++ backend not available'"
         python -c "from ellphi.solver import build_info; print(build_info())"
+        python -c "from ellphi.solver import has_cpp_backend; assert has_cpp_backend(), 'C++ backend not available'"
+
+    # C++ tests are skipped without the backend; the step above rules that out.
+    - name: Run the test suite against the installed wheel
+      shell: bash
+      run: |
+        source test-env/Scripts/activate
+        pip install pytest setuptools
+        mkdir -p test_run
+        cd test_run
+        pytest -ra ../tests
 
     - name: Smoke test — run solver
       shell: pwsh
