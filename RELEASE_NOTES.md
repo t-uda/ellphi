@@ -1,7 +1,18 @@
 ## Unreleased
 
+### Added
+
+- `EllipseCloud.rescale(...)` accepts `measure="volume"`, which normalises
+  clouds of any dimension `d` by the median or average volume-equivalent
+  radius `det(cov)**(1/(2*d))`. The default `measure="legacy"` keeps the 2D
+  rule `major**2 / minor`; the two measures are different conventions.
+  `RescaleDiagnostics` records the applied `method` and `measure`. (#128)
+
 ### Changed
 
+- `EllipseCloud.rescale(...)` now raises `ValueError` if a computed eigenvalue
+  of a covariance matrix is zero or negative; `measure="volume"` also rejects
+  numerically singular matrices. All other 2D results are unchanged. (#128)
 - `ellphi.grad.pdist_tangency_grad(...)` now dispatches the batched
   distance/gradient computation to the C++ backend when it is available
   (same auto-selection as `pdist_tangency`), giving orders-of-magnitude

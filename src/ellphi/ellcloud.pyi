@@ -14,6 +14,8 @@ class RescaleDiagnostics:
     scale: float
     pre_summary: FloatArray
     post_summary: FloatArray
+    method: str
+    measure: str
 
 @dataclass
 class EllipseCloud:
@@ -62,15 +64,23 @@ class EllipseCloud:
     def from_local_cov(cls, X: FloatArray, *, k: int = 5) -> EllipseCloud: ...
     @overload
     def rescale(
-        self, *, method: str = ..., return_diagnostics: Literal[False] = ...
+        self,
+        *,
+        method: str = ...,
+        measure: str = ...,
+        return_diagnostics: Literal[False] = ...,
     ) -> float: ...
     @overload
     def rescale(
-        self, *, method: str = ..., return_diagnostics: Literal[True]
+        self,
+        *,
+        method: str = ...,
+        measure: str = ...,
+        return_diagnostics: Literal[True],
     ) -> RescaleDiagnostics: ...
     @overload
     def rescale(
-        self, *, method: str = ..., return_diagnostics: bool
+        self, *, method: str = ..., measure: str = ..., return_diagnostics: bool
     ) -> float | RescaleDiagnostics: ...
 
 def ellipse_cloud(
