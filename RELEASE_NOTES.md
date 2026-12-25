@@ -9,6 +9,13 @@
   remains as the fallback and the public API is unchanged. Thanks to
   koki3070 and collaborators (TDA-ML) for the prototype and benchmarks.
 
+### Fixed
+
+- The C++ backend build script now reads the metadata of an existing library
+  in a child process. Building over an existing library no longer fails with
+  `LNK1104` on Windows, and repeated builds in one process no longer keep a
+  library with the wrong version or linear-algebra backend on Linux. (#123)
+
 ## 0.1.2 - 2026-03-25
 
 ### Added
