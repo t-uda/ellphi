@@ -3,10 +3,11 @@
 
 from __future__ import annotations
 
-import ctypes
+import json
 import os
 import re
 import shlex
+import subprocess
 import sys
 import sysconfig
 from pathlib import Path
@@ -19,6 +20,22 @@ except ModuleNotFoundError as exc:  # pragma: no cover - helpful guidance for us
     raise RuntimeError("setuptools is required to build the C++ backend. ") from exc
 
 _LIB_NAME = "_tangency_cpp_impl"
+
+# Prints a JSON pair [version, linalg kind]; a missing or empty value is null.
+_PROBE_CODE = """
+import ctypes, json, sys
+
+lib = ctypes.CDLL(sys.argv[1])
+values = []
+for name in ("tangency_backend_version", "tangency_linalg_kind"):
+    func = getattr(lib, name, None)
+    if func is None:
+        values.append(None)
+        continue
+    func.restype = ctypes.c_char_p
+    values.append((func() or b"").decode("utf-8", "replace") or None)
+print(json.dumps(values))
+"""
 
 
 def _use_eigen() -> bool:
@@ -89,40 +106,31 @@ def _project_version_from_pyproject(path: Path) -> str | None:
     return None
 
 
-def _existing_library_version(path: Path) -> str | None:
+def _existing_library_metadata(path: Path) -> tuple[str | None, str | None]:
+    """Return the backend version and linalg kind embedded in ``path``.
+
+    The library is loaded in a child process, never in this one. Windows locks
+    a loaded DLL until its process exits, which would make relinking ``path``
+    fail with LNK1104; on other platforms ``dlopen`` may return the library
+    loaded earlier from the same path instead of the rebuilt one.
+
+    Both entries are ``None`` if the library is missing or cannot be loaded.
+    """
+    if not path.exists():
+        return None, None
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", _PROBE_CODE, str(path)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    if result.returncode != 0:
+        return None, None
     try:
-        lib = ctypes.CDLL(str(path))
-    except OSError:
-        return None
-
-    try:
-        func = lib.tangency_backend_version
-    except AttributeError:
-        return None
-
-    func.restype = ctypes.c_char_p
-    value = func()
-    if not value:
-        return None
-    return value.decode("utf-8", errors="replace")
-
-
-def _existing_library_linalg_kind(path: Path) -> str | None:
-    try:
-        lib = ctypes.CDLL(str(path))
-    except OSError:
-        return None
-
-    try:
-        func = lib.tangency_linalg_kind
-    except AttributeError:
-        return None
-
-    func.restype = ctypes.c_char_p
-    value = func()
-    if not value:
-        return None
-    return value.decode("utf-8", errors="replace")
+        version, linalg_kind = json.loads(result.stdout)
+    except ValueError:
+        return None, None
+    return version, linalg_kind
 
 
 def _ensure_parent(path: Path) -> None:
@@ -213,9 +221,8 @@ def build() -> Path:
     if not source.exists():
         raise FileNotFoundError(f"C++ source not found: {source}")
 
-    existing_version = _existing_library_version(output)
     expected_kind = "eigen" if _use_eigen() else "internal"
-    existing_kind = _existing_library_linalg_kind(output)
+    existing_version, existing_kind = _existing_library_metadata(output)
     if (
         output.exists()
         and output.stat().st_mtime >= source.stat().st_mtime
