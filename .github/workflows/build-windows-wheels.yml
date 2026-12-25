@@ -86,6 +86,20 @@ jobs:
         print('Solver smoke test passed.')
         "@
 
+    - name: Compare backends
+      shell: bash
+      run: |
+        source test-env/Scripts/activate
+        python tools_tmp/backend_compare.py dist/compare.npz
+        pip install -q pefile
+        python -c "import pefile,glob,sysconfig; pe=pefile.PE(sysconfig.get_path('platlib')+'/ellphi/_tangency_cpp_impl.dll'); print('EXPORTS',[e.name for e in pe.DIRECTORY_ENTRY_EXPORT.symbols]); print('IMPORTS',[i.dll for i in pe.DIRECTORY_ENTRY_IMPORT])"
+
+    - name: Upload comparison
+      uses: actions/upload-artifact@v4
+      with:
+        name: compare-py${{ matrix.python-version }}
+        path: dist/compare.npz
+
     - name: Upload wheel artifact
       uses: actions/upload-artifact@v4
       with:
