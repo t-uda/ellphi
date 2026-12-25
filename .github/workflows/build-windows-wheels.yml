@@ -60,6 +60,8 @@ jobs:
         python -c "import ellphi; print('version:', ellphi.__version__)"
         python -c "from ellphi.solver import build_info; print(build_info())"
         python -c "from ellphi.solver import has_cpp_backend; assert has_cpp_backend(), 'C++ backend not available'"
+        python -c "from ellphi._tangency_cpp import has_pdist_tangency_grad; assert has_pdist_tangency_grad(), 'C++ gradient not available'"
+        python -c "from ellphi._tangency_cpp import _library_path; assert b'MSVCP140' not in _library_path().read_bytes().upper(), 'DLL needs the Visual C++ Redistributable'"
 
     # C++ tests are skipped without the backend; the step above rules that out.
     - name: Run the test suite against the installed wheel
