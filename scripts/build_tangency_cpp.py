@@ -155,7 +155,8 @@ class _TangencyExtension(Extension):
 
 class _BuildTangency(build_ext):
     c_opts = {
-        "msvc": ["/std:c++17", "/O2", "/EHsc"],
+        # /MT: neither Python nor the dependencies of ellphi provide MSVCP140.dll.
+        "msvc": ["/std:c++17", "/O2", "/EHsc", "/MT"],
         "unix": ["-std=c++17", "-O3", "-fPIC"],
     }
     l_opts = {"msvc": [], "unix": ["-lstdc++"]}
