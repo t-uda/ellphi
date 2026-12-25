@@ -11,8 +11,8 @@
 - On Windows, `backend="auto"` now uses the C++ backend. In 0.1.2 the DLL in
   the Windows wheels exported no functions, so every computation ran in the
   Python implementation. Results can differ from 0.1.2 on Windows by rounding
-  errors, which grow for very elongated ellipsoids. The DLL no longer needs
-  the Visual C++ Redistributable. (#145)
+  errors, which grow for very elongated ellipsoids. The DLL does not need the
+  Visual C++ Redistributable. (#145)
 
 ## 0.1.2 - 2026-03-25
 
