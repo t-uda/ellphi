@@ -28,13 +28,41 @@ class RescaleDiagnostics:
 
     Attributes:
         scale: The scaling factor applied to the cloud.
-        pre_summary: Per-axis aggregate semi-axis lengths before rescaling.
-        post_summary: Per-axis aggregate semi-axis lengths after rescaling.
+        pre_summary: Aggregate sizes before rescaling. For
+            ``measure="legacy"``, the per-axis aggregate semi-axis lengths
+            ``[B, A]`` in ascending order, with shape `(2,)`. For
+            ``measure="volume"``, the aggregate volume-equivalent radius, with
+            shape `(1,)`.
+        post_summary: The same aggregate sizes after rescaling, i.e.
+            ``pre_summary / scale``.
+        method: The aggregation method, "median" or "average".
+        measure: The size measure, "legacy" or "volume".
     """
 
     scale: float
     pre_summary: numpy.ndarray
     post_summary: numpy.ndarray
+    method: str
+    measure: str
+
+
+def _require_positive_definite(eigvals: numpy.ndarray, rtol: float = 0.0) -> None:
+    """Raise ``ValueError`` unless every row of `eigvals` is positive.
+
+    Args:
+        eigvals: Eigenvalues in ascending order, with shape `(N, d)`.
+        rtol: Smallest eigenvalues not exceeding ``rtol`` times the largest one
+            of the same matrix are regarded as zero.
+    """
+    smallest = eigvals[:, 0]
+    bad = numpy.flatnonzero(~(smallest > rtol * numpy.abs(eigvals[:, -1])))
+    if bad.size:
+        raise ValueError(
+            "Rescaling requires positive-definite covariance matrices, but "
+            f"{bad.size} of {len(eigvals)} are singular or not positive "
+            f"definite (first at index {bad[0]}, computed smallest eigenvalue "
+            f"{smallest[bad[0]]:.3g}). No regularisation is applied."
+        )
 
 
 @dataclass
@@ -248,7 +276,9 @@ class EllipseCloud:
             method: The method to use for creating the ellipses. Currently,
                 only "local_cov" is supported.
             rescaling: The method to use for rescaling the ellipses. Can be
-                one of "none", "median", or "average".
+                one of "none", "median", or "average". The rescaling uses
+                ``measure="legacy"`` (2D only); see :meth:`rescale` for other
+                measures.
             **kwgs: Additional keyword arguments to pass to the specified
                 `method`.
 
@@ -285,7 +315,9 @@ class EllipseCloud:
             cov: An array of covariance matrices with shape `(n, d, d)` or a
                 single covariance matrix with shape `(d, d)`.
             rescaling: The method to use for rescaling the ellipses. Can be
-                one of "none", "median", or "average".
+                one of "none", "median", or "average". The rescaling uses
+                ``measure="legacy"`` (2D only); see :meth:`rescale` for other
+                measures.
 
         Returns:
             An `EllipseCloud` object created from the provided centers and
@@ -327,14 +359,30 @@ class EllipseCloud:
         """
         return LocalCov(k=k)(X)
 
-    def rescale(self, *, method="median", return_diagnostics=False):
-        """Applies rescaling to all the ellipses in the cloud.
+    def rescale(self, *, method="median", measure="legacy", return_diagnostics=False):
+        r"""Rescales all the ellipsoids in the cloud by a common factor.
 
-        This method rescales all the ellipses in the cloud based on the
-        specified method.
+        Every covariance matrix \(\Sigma_i\) is replaced by
+        \(\Sigma_i / s^2\), where the scaling factor \(s\) depends on the
+        size `measure`:
+
+        - ``measure="legacy"`` (2D only): \(s = A^2 / B\), where \(A\) and
+          \(B\) are the aggregates, taken separately, of the major and the
+          minor semi-axis lengths. For an ellipse with semi-axes
+          \(a \ge b\), \(a^2 / b\) is the radius of curvature at the
+          vertices on the minor axis.
+        - ``measure="volume"`` (any dimension \(d\)): \(s\) is the aggregate
+          of the volume-equivalent radii
+          \(r_i = \det(\Sigma_i)^{1/(2d)}\).
+
+        The two measures are different conventions: ``"volume"`` does not
+        generalise ``"legacy"``. For identical 2D ellipses they give
+        \(\sqrt{ab}\) and \(a^2 / b\), which agree only for circles.
 
         Args:
-            method: The rescaling method to use. Can be "median" or "average".
+            method: The aggregation method. Can be "median" or "average"
+                (arithmetic mean).
+            measure: The size measure. Can be "legacy" or "volume".
             return_diagnostics: If ``True``, return a
                 :class:`RescaleDiagnostics` object instead of just the scale
                 factor.  Default is ``False`` for backward compatibility.
@@ -342,30 +390,61 @@ class EllipseCloud:
         Returns:
             The scaling factor (float) when *return_diagnostics* is ``False``,
             or a :class:`RescaleDiagnostics` object when it is ``True``.
+
+        Raises:
+            NotImplementedError: If `method` or `measure` is unknown, or if
+                ``measure="legacy"`` is used for a cloud that is not 2D.
+            ValueError: If a covariance matrix is not positive definite. The
+                cloud is left unchanged. ``measure="legacy"`` rejects computed
+                eigenvalues \(\lambda \le 0\); ``measure="volume"`` also
+                rejects numerically singular matrices, with
+                \(\lambda_{\min} \le d \varepsilon \lambda_{\max}\) for the
+                machine epsilon \(\varepsilon\).
         """
-        if self.n_dim != 2:
+        if measure not in ("legacy", "volume"):
             raise NotImplementedError(
-                "Rescaling is currently implemented for 2D ellipses only"
+                f"Unknown measure '{measure}':\n"
+                + "The supported measure is 'legacy' or 'volume'."
             )
-        eigvals = numpy.linalg.eigvalsh(self.cov)
-        scales = numpy.sqrt(eigvals)
+        if measure == "legacy" and self.n_dim != 2:
+            raise NotImplementedError(
+                "Rescaling with measure='legacy' is defined for 2D ellipses only; "
+                f"got dimension {self.n_dim}. Call rescale(measure='volume') to "
+                "normalise by the volume-equivalent radius, a different convention."
+            )
         if method == "median":
-            ell_scales = numpy.median(scales, axis=0)
+            aggregate = numpy.median
         elif method == "average":
-            ell_scales = numpy.average(scales, axis=0)
+            aggregate = numpy.average
         else:
             raise NotImplementedError(
                 f"Unknown method '{method}':\n"
                 + "The supported method is 'median' or 'average'."
             )
-        ell_scale = ell_scales[1] ** 2 / ell_scales[0]
+
+        eigvals = numpy.linalg.eigvalsh(self.cov)
+        if measure == "legacy":
+            _require_positive_definite(eigvals)
+            summary = aggregate(numpy.sqrt(eigvals), axis=0)
+            ell_scale = summary[1] ** 2 / summary[0]
+        else:
+            _require_positive_definite(
+                eigvals, rtol=self.n_dim * numpy.finfo(eigvals.dtype).eps
+            )
+            # det(cov)^(1/(2d)), without overflow or underflow of det
+            radii = numpy.exp(numpy.mean(numpy.log(eigvals), axis=1) / 2)
+            summary = aggregate(radii, axis=0, keepdims=True)
+            ell_scale = summary[0]
+
         self.cov /= ell_scale**2
         self.coef *= ell_scale**2
         if return_diagnostics:
             return RescaleDiagnostics(
                 scale=float(ell_scale),
-                pre_summary=ell_scales,
-                post_summary=ell_scales / ell_scale,
+                pre_summary=summary,
+                post_summary=summary / ell_scale,
+                method=method,
+                measure=measure,
             )
         return float(ell_scale)
 

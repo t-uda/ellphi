@@ -106,3 +106,29 @@ The covariance construction estimates local metrics at each data point, but this
 may distort the scale compared to the global Euclidean metric derived from the input.
 Use `cloud.rescale(method="median")` to normalise the scale of the ellipses before
 computing tangency distances if you want to compare with the Euclidean setting.
+
+All covariance matrices are divided by $s^2$ for a single scaling factor $s$. The
+argument `measure` selects how $s$ is computed from the sizes of the ellipsoids:
+
+- `measure="legacy"` (default, 2D only): $s = A^2 / B$, where $A$ and $B$ are the
+  medians of the major and of the minor semi-axis lengths, taken separately. For an
+  ellipse with semi-axes $a \ge b$, $a^2 / b$ is the radius of curvature at the
+  vertices on the minor axis.
+- `measure="volume"` (any dimension $d$): $s$ is the median of the volume-equivalent
+  radii $r_i = \det(\Sigma_i)^{1/(2d)}$.
+
+With `method="average"`, arithmetic means replace the medians. The volume measure is
+not a generalisation of the legacy one: for identical 2D ellipses they give
+$\sqrt{ab}$ and $a^2 / b$, which agree only for circles.
+
+```python
+cloud = ellipse_cloud(X, k=10)  # X: (N, 3)
+diagnostics = cloud.rescale(measure="volume", return_diagnostics=True)
+diagnostics.scale, diagnostics.method, diagnostics.measure
+```
+
+Both measures require positive-definite covariance matrices; no regularisation is
+applied. Local covariances from $k \le d$ neighbours are always singular. The volume
+measure raises `ValueError` for numerically singular matrices. The legacy measure
+raises it only if a computed eigenvalue is zero or negative, so a singular matrix can
+pass when rounding makes its smallest eigenvalue positive.
